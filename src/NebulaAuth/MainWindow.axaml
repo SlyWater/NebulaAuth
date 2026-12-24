@@ -15,7 +15,7 @@
         x:Class="NebulaAuth.MainWindow"
         x:DataType="vm:MainVM"
         Theme="{StaticResource NebulaWindow}"
-        Title="NebulaAuth"
+        Title="NebulaAuth Device"
         Width="730" Height="800" MinWidth="500" MinHeight="500"
         WindowStartupLocation="CenterScreen"
         Icon="/Theme/lock.ico"
@@ -321,7 +321,8 @@
                                     <MenuItem Header="{Tr MainWindow.Menu.File.Other.Title}">
                                         <MenuItem Header="{Tr MainWindow.Menu.File.Other.SetPasswords}"
                                                   Command="{Binding OpenSetPasswordsDialogCommand}" />
-                                        <MenuItem Header="{Tr MainWindow.Menu.File.Other.OpenExport}"
+                                        <MenuItem Header="Передать на iPhone…" Command="{Binding OpenMobileTransferCommand}" />
+                        <MenuItem Header="{Tr MainWindow.Menu.File.Other.OpenExport}"
                                                   Command="{Binding OpenExporterDialogCommand}" />
                                     </MenuItem>
                                 </MenuItem>

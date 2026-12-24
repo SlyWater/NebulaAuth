@@ -22,7 +22,8 @@ public enum EncryptionPage
     Skipped,
 
     /// <summary>Confirmation: turn off saving Steam passwords and delete the saved ones.</summary>
-    ForgetPasswords
+    ForgetPasswords,
+    Device
 }
 
 public enum PasswordStrength
@@ -56,12 +57,12 @@ public partial class EncryptionSettingsVM : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOverviewPage), nameof(IsEnablePage), nameof(IsChangePage),
-        nameof(IsDisablePage), nameof(IsSkippedPage), nameof(IsForgetPasswordsPage))]
+        nameof(IsDisablePage), nameof(IsSkippedPage), nameof(IsForgetPasswordsPage), nameof(IsDevicePage))]
     private EncryptionPage _page;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOverviewPage), nameof(IsEnablePage), nameof(IsChangePage),
-        nameof(IsDisablePage), nameof(IsSkippedPage), nameof(IsForgetPasswordsPage))]
+        nameof(IsDisablePage), nameof(IsSkippedPage), nameof(IsForgetPasswordsPage), nameof(IsDevicePage))]
     private bool _isBusy;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Strength), nameof(StrengthText), nameof(IsWeak),
@@ -110,6 +111,15 @@ public partial class EncryptionSettingsVM : ObservableObject
         }
     }
 
+    public bool IsDeviceProtected => DeviceStorageProtection.For(_storage).IsActive;
+    public bool CanEnableDeviceProtection => !IsDeviceProtected && !IsTransition;
+    public bool IsDevicePage => !IsBusy && Page == EncryptionPage.Device;
+    public string DeviceTitle => Loc("Protect with this device", "Device", "Title");
+    public string DeviceDescription => Loc("Encrypt mafiles, their backups and saved Steam passwords using a random secret in the current user's system keyring. NebulaAuth opens automatically in this user session. Copying its data folder to another system does not transfer the key. Losing the system keyring means losing access. Previously exported copies are unchanged.", "Device", "Description");
+    public string DeviceCurrentPasswordLabel => Loc("Current master password", "Device", "CurrentPassword");
+    public string DeviceButtonText => Loc("Enable device protection", "Device", "Enable");
+    public string DeviceBackText => Loc("Back", "Back");
+
     public bool IsPlain => Mode == StorageMode.Plain;
     public bool IsEncrypted => Mode == StorageMode.Encrypted;
     public bool IsTransition => Mode is StorageMode.Encrypting or StorageMode.Decrypting;
@@ -121,7 +131,7 @@ public partial class EncryptionSettingsVM : ObservableObject
     public bool IsSkippedPage => !IsBusy && Page == EncryptionPage.Skipped;
     public bool IsForgetPasswordsPage => !IsBusy && Page == EncryptionPage.ForgetPasswords;
 
-    public string ModeTitle => Mode switch
+    public string ModeTitle => IsDeviceProtected ? Loc("Protected by this device", "Device", "Active") : Mode switch
     {
         StorageMode.Encrypted => Loc("Encrypted", "Mode", "Encrypted"),
         StorageMode.Encrypting => Loc("Encrypting…", "Mode", "EncryptingShort"),
@@ -130,7 +140,7 @@ public partial class EncryptionSettingsVM : ObservableObject
     };
 
     /// <summary>One short line under the mode title; the full explanation is the tooltip (<see cref="ModeDescription" />).</summary>
-    public string ModeSubtitle => Mode switch
+    public string ModeSubtitle => IsDeviceProtected ? Loc("Unlocks through your system keyring", "Device", "Subtitle") : Mode switch
     {
         StorageMode.Encrypted => Loc("The master password is requested at startup", "Mode", "EncryptedSubtitle"),
         StorageMode.Encrypting or StorageMode.Decrypting => Loc("Interrupted: resume to convert the remaining files",
@@ -138,7 +148,7 @@ public partial class EncryptionSettingsVM : ObservableObject
         _ => Loc("Mafiles are stored as readable files", "Mode", "PlainSubtitle")
     };
 
-    public string ModeDescription => Mode switch
+    public string ModeDescription => IsDeviceProtected ? DeviceDescription : Mode switch
     {
         StorageMode.Encrypted => Loc(
             "All accepted mafiles and backups are encrypted. The master password is asked on every start. Saved Steam passwords are kept in a separate encrypted file.",
@@ -195,6 +205,8 @@ public partial class EncryptionSettingsVM : ObservableObject
     private void Refresh()
     {
         Skipped = new SkippedFilesVM(_storage.SkippedFiles);
+        OnPropertyChanged(nameof(IsDeviceProtected));
+        OnPropertyChanged(nameof(CanEnableDeviceProtection));
         OnPropertyChanged(nameof(Mode));
         OnPropertyChanged(nameof(IsPlain));
         OnPropertyChanged(nameof(IsEncrypted));
@@ -389,6 +401,18 @@ public partial class EncryptionSettingsVM : ObservableObject
     }
 
     [RelayCommand]
+    private void ShowDevice() => OpenForm(EncryptionPage.Device);
+
+    [RelayCommand]
+    private async Task EnableDevice()
+    {
+        var current = CurrentPassword;
+        await RunBulkAsync(Loc("Encrypting files…", "Progress", "Encrypting"),
+            progress => DeviceStorageProtection.For(_storage).EnableAsync(current, progress),
+            Loc("Device protection enabled. Files converted: {0}.", "Device", "Enabled"));
+    }
+
+    [RelayCommand]
     private void ShowChange()
     {
         OpenForm(EncryptionPage.Change);
@@ -467,7 +491,12 @@ public partial class EncryptionSettingsVM : ObservableObject
         }
 
         await RunBulkAsync(Loc("Decrypting files…", "Progress", "Decrypting"),
-            progress => _storage.DisableEncryptionAsync(progress, currentPassword: current),
+            async progress =>
+            {
+                var result = await _storage.DisableEncryptionAsync(progress, currentPassword: current);
+                if (result.Completed) await DeviceStorageProtection.For(_storage).RemoveDescriptorAsync();
+                return result;
+            },
             Loc("Encryption is disabled: {0} file(s) decrypted, saved Steam passwords deleted.", "Result",
                 "Disabled"));
     }
@@ -487,7 +516,7 @@ public partial class EncryptionSettingsVM : ObservableObject
     [RelayCommand]
     private async Task Change()
     {
-        if (string.IsNullOrEmpty(CurrentPassword))
+        if (!IsDeviceProtected && string.IsNullOrEmpty(CurrentPassword))
         {
             FormError = Loc("Enter the current master password.", "Errors", "CurrentEmpty");
             return;
@@ -499,7 +528,10 @@ public partial class EncryptionSettingsVM : ObservableObject
         BeginBusy(Loc("Changing the master password…", "Progress", "Changing"));
         try
         {
-            await Task.Run(() => _storage.ChangeMasterPasswordAsync(current, password));
+            if (IsDeviceProtected)
+                await DeviceStorageProtection.For(_storage).ChangeToPasswordAsync(password);
+            else
+                await Task.Run(() => _storage.ChangeMasterPasswordAsync(current, password));
             ClearForm();
             Page = EncryptionPage.Overview;
             Notify(Loc("The master password is changed. Use the new password on the next start.", "Result",

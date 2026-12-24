@@ -49,11 +49,16 @@ public static partial class StartupStorage
             Task? debugUnlock = null;
             if (storage.RequiresUnlock) DebugUnlock(storage, ref debugUnlock);
             if (debugUnlock != null) await debugUnlock;
-            if (storage.RequiresUnlock && debugUnlock == null)
+            var deviceProtection = DeviceStorageProtection.For(storage);
+            var deviceUnlocked = storage.RequiresUnlock && debugUnlock == null &&
+                                 await deviceProtection.TryUnlockAsync();
+            if (storage.RequiresUnlock && debugUnlock == null && !deviceUnlocked)
             {
                 window = ShowWindow(splashScreen);
                 var unlocked = await UnlockAsync(window, storage);
                 if (unlocked != StorageOpenResult.Opened) return unlocked;
+                // A manual master password was valid: clear an interrupted/obsolete device binding.
+                if (deviceProtection.IsConfigured) await deviceProtection.RemoveDescriptorAsync();
             }
 
             IProgress<StorageProgress>? progress = null;

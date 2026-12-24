@@ -1,0 +1,3 @@
+version: 1
+bundleID: local.slywater.NebulaDevice
+infoPath: Info.plist

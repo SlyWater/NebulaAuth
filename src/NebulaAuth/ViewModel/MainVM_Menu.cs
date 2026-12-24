@@ -15,6 +15,13 @@ public partial class MainVM : ObservableObject
     }
 
     [RelayCommand]
+    private async Task OpenMobileTransfer()
+    {
+        var window = new NebulaAuth.View.MobileTransfer.MobileTransferWindow();
+        await window.ShowDialog(AppHost.MainWindow!);
+    }
+
+    [RelayCommand]
     private Task OpenExporterDialog()
     {
         return DialogsController.ShowExportDialog();

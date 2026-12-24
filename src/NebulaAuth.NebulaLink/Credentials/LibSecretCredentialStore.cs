@@ -12,11 +12,10 @@ namespace NebulaAuth.NebulaLink.Credentials;
 ///     unlocked keyring (headless, WSL): the probe fails and pairing is blocked unless encryption is on.
 /// </summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class LibSecretCredentialStore : IDeviceCredentialStore
+public sealed unsafe class LibSecretCredentialStore(string label = "NebulaAuth Achiefy link") : IDeviceCredentialStore
 {
     private const string SCHEMA_NAME = "pro.achiefy.nebulaauth.Link";
     private const string ATTRIBUTE = "link_id";
-    private const string LABEL = "NebulaAuth Achiefy link";
 
     public string Kind => IDeviceCredentialStore.KIND_OS;
     public string DisplayName => "Secret Service (libsecret)";
@@ -29,7 +28,7 @@ public sealed unsafe class LibSecretCredentialStore : IDeviceCredentialStore
             try
             {
                 var value = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
-                Native.Store(probe, value);
+                Native.Store(probe, value, label);
                 var back = Native.Lookup(probe);
                 Native.Clear(probe);
                 return back == value;
@@ -44,7 +43,7 @@ public sealed unsafe class LibSecretCredentialStore : IDeviceCredentialStore
 
     public Task SaveAsync(Guid linkId, string credential)
     {
-        return Task.Run(() => Native.Store(linkId.ToString("N"), credential));
+        return Task.Run(() => Native.Store(linkId.ToString("N"), credential, label));
     }
 
     public Task<string?> LoadAsync(Guid linkId)
@@ -110,10 +109,10 @@ public sealed unsafe class LibSecretCredentialStore : IDeviceCredentialStore
             return schema;
         }
 
-        public static void Store(string linkId, string secret)
+        public static void Store(string linkId, string secret, string displayLabel)
         {
             var attributes = Attributes(linkId, out var key, out var value);
-            var label = Marshal.StringToCoTaskMemUTF8(LABEL);
+            var label = Marshal.StringToCoTaskMemUTF8(displayLabel);
             var password = Marshal.StringToCoTaskMemUTF8(secret);
             IntPtr error = IntPtr.Zero;
             try

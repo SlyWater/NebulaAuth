@@ -492,6 +492,14 @@
                                 </Border>
                             </StackPanel>
 
+                            <Border Classes="SettingsGroup" IsVisible="{Binding CanEnableDeviceProtection}">
+                                <StackPanel Margin="14,12" Spacing="8">
+                                    <TextBlock Classes="RowTitle" Text="{Binding DeviceTitle}" />
+                                    <TextBlock Classes="RowText" TextWrapping="Wrap" Text="{Binding DeviceDescription}" />
+                                    <Button Content="{Binding DeviceButtonText}" Command="{Binding ShowDeviceCommand}" />
+                                </StackPanel>
+                            </Border>
+
                             <!-- Management: one primary action in plain / unfinished mode, change + disable when encrypted -->
                             <StackPanel Spacing="8">
                                 <TextBlock Classes="SectionTitle"
@@ -558,6 +566,17 @@
                             </StackPanel>
                         </StackPanel>
 
+                        <StackPanel Classes="Form" IsVisible="{Binding IsDevicePage}">
+                            <TextBlock Classes="Heading" Text="{Binding DeviceTitle}" />
+                            <TextBlock Classes="DialogText" TextWrapping="Wrap" Text="{Binding DeviceDescription}" />
+                            <StackPanel Spacing="8" IsVisible="{Binding IsEncrypted}">
+                                <TextBlock Text="{Binding DeviceCurrentPasswordLabel}" />
+                                <TextBox PasswordChar="•" Text="{Binding CurrentPassword}" />
+                            </StackPanel>
+                            <Button Content="{Binding DeviceButtonText}" Command="{Binding EnableDeviceCommand}" />
+                            <Button Content="{Binding DeviceBackText}" Command="{Binding BackCommand}" />
+                        </StackPanel>
+
                         <!-- Enable: new master password -->
                         <StackPanel Classes="Form" IsVisible="{Binding IsEnablePage}">
                             <TextBlock Classes="Heading" Text="{Tr SettingsDialog.Encryption.EnableTitle}" />
@@ -616,7 +635,7 @@
                             <TextBlock Classes="Heading" Text="{Tr SettingsDialog.Encryption.ChangeTitle}" />
                             <TextBlock Classes="DialogText" FontSize="14"
                                        Text="{Tr SettingsDialog.Encryption.ChangeText}" />
-                            <StackPanel Classes="Field">
+                            <StackPanel Classes="Field" IsVisible="{Binding !IsDeviceProtected}">
                                 <TextBlock Classes="FieldLabel" Text="{Tr SettingsDialog.Encryption.CurrentPassword}" />
                                 <TextBox x:Name="ChangeCurrentPassword" PasswordChar="•" Classes="revealPasswordButton"
                                          Text="{Binding CurrentPassword}" />

@@ -1398,6 +1398,36 @@
           "tr": "Şifrelenmiş dosyaların okunamaz kalacağını onaylayın veya önce depolama durumlarını geri yükleyin.",
           "kk": "Шифрланған файлдар оқылмайтын күйде қалатынын растаңыз немесе алдымен олардың қойма күйін қалпына келтіріңіз."
         }
+      },
+      "Device": {
+        "Title": {
+          "en": "Protect with this device",
+          "ru": "Защита этим устройством"
+        },
+        "Description": {
+          "en": "Encrypt mafiles, their backups and saved Steam passwords using a random secret in the current user's system keyring. NebulaAuth opens automatically in this user session. Copying its data folder to another system does not transfer the key. Losing the system keyring means losing access. Previously exported copies are unchanged.",
+          "ru": "maFiles, их резервные копии и сохранённые пароли Steam шифруются случайным секретом из системного хранилища текущего пользователя. При запуске NebulaAuth открывается автоматически. Копирование папки данных на другую систему не переносит ключ. При потере системного хранилища ключей доступ к данным будет утрачен. Ранее экспортированные копии не изменяются."
+        },
+        "CurrentPassword": {
+          "en": "Current master password",
+          "ru": "Текущий мастер-пароль"
+        },
+        "Enable": {
+          "en": "Enable device protection",
+          "ru": "Включить защиту устройством"
+        },
+        "Active": {
+          "en": "Protected by this device",
+          "ru": "Защищено этим устройством"
+        },
+        "Subtitle": {
+          "en": "Unlocks through your system keyring",
+          "ru": "Открывается через системное хранилище ключей"
+        },
+        "Enabled": {
+          "en": "Device protection enabled. Files converted: {0}.",
+          "ru": "Защита устройством включена. Обработано файлов: {0}."
+        }
       }
     }
   },
