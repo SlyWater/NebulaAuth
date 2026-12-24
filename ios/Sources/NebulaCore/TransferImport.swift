@@ -115,16 +115,18 @@ private final class TransferDownloadDelegate: NSObject, URLSessionDownloadDelega
 public enum TransferDownload {
     public static func fetch(_ ticket:TransferTicket) async throws -> Data {
         guard let url=ticket.downloadURL,TransferTicket.isLocalURL(url) else { throw VaultError.invalidMafile }
+        var request=URLRequest(url:url)
+        request.httpMethod="GET"
+        request.timeoutInterval=20
+        request.cachePolicy=.reloadIgnoringLocalCacheData
         let configuration=URLSessionConfiguration.ephemeral
         configuration.urlCache=nil; configuration.httpCookieStorage=nil; configuration.urlCredentialStorage=nil
-        configuration.timeoutIntervalForResource=45
+        configuration.timeoutIntervalForRequest=20; configuration.timeoutIntervalForResource=25
         let session=URLSession(configuration:configuration)
         defer { session.invalidateAndCancel() }
-        let (file,response)=try await session.download(for:URLRequest(url:url),delegate:TransferDownloadDelegate())
-        defer { try? FileManager.default.removeItem(at:file) }
+        let (data,response)=try await session.data(for:request)
         guard let http=response as? HTTPURLResponse,http.statusCode == 200 else { throw SteamError.response }
-        let size=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max
-        guard size <= TransferImport.maximumSize else { throw VaultError.invalidMafile }
-        return try Data(contentsOf:file)
+        guard data.count <= TransferImport.maximumSize else { throw VaultError.invalidMafile }
+        return data
     }
 }

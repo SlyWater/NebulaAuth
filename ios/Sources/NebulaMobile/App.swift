@@ -31,8 +31,17 @@ struct RootView:View {
             if model.unlocked {
                 NavigationStack {
                     List {
-                        if model.accounts.isEmpty { ContentUnavailableView("Нет аккаунтов",systemImage:"lock.shield",description:Text("Импортируйте maFiles с ПК по QR-коду или из архива.")) }
-                        if let note=model.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                        if model.accounts.isEmpty {
+                            Section {
+                                VStack(spacing:16) {
+                                    Image(systemName:"qrcode.viewfinder").font(.system(size:52,weight:.medium)).foregroundStyle(.indigo)
+                                    Text("Аккаунтов пока нет").font(.title3.bold())
+                                    Text("Откройте NebulaAuth Device на ПК, выберите аккаунты и отсканируйте QR. Архив загрузится автоматически.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                                    Button { showImport=true } label:{ Label("Получить аккаунты с ПК",systemImage:"arrow.down.circle.fill") }.buttonStyle(.borderedProminent)
+                                }.frame(maxWidth:.infinity).padding(.vertical,28)
+                            }.listRowBackground(Color.clear)
+                        }
+                        if let note=model.note { Section { Text(note).font(.footnote).foregroundStyle(.secondary) } }
                         ForEach(model.accounts) { account in
                             NavigationLink { AccountView(id:account.id) } label: {
                                 HStack { Image(systemName:"person.crop.circle.fill").font(.title2).foregroundStyle(.indigo); VStack(alignment:.leading) { Text(account.name); Text(account.steamID.isEmpty ? "Только Steam Guard" : account.steamID).font(.caption).foregroundStyle(.secondary) } }
@@ -81,7 +90,10 @@ struct ImportView:View {
                 Section("Автоматический перенос") {
                     Text("На ПК нажмите «Передать на iPhone», затем наведите камеру на QR-код. NebulaAuth Device сам подключится к ПК, загрузит зашифрованный архив и добавит аккаунты.")
                     Button { scanner=true } label:{Label("Сканировать QR с ПК",systemImage:"qrcode.viewfinder")}.disabled(model.busy)
-                    if model.busy { ProgressView("Получение аккаунтов…") }
+                    if model.busy {
+                        ProgressView("Получение аккаунтов…")
+                        Button("Отменить передачу",role:.cancel) { model.cancelTransfer() }
+                    }
                 }
                 Section("Ручной импорт") {
                     Text("Эти варианты нужны только если QR недоступен.").font(.footnote).foregroundStyle(.secondary)

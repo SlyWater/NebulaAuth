@@ -115,10 +115,14 @@ import NebulaCore
         pendingUnlockAttempted=true
         Task { await unlock() }
     }
+    func cancelTransfer() {
+        operation?.cancel(); busy=false; note="Передача отменена. Убедитесь, что ПК и iPhone в одной Wi‑Fi сети."
+    }
     func scan(_ code:String) {
         do {
             let parsed=try TransferTicket(code:code); ticket=parsed
             if parsed.downloadURL != nil {
+                note="Подключение к ПК…"
                 run { [self] in
                     let data=try await TransferDownload.fetch(parsed)
                     try Task.checkCancellation()
@@ -126,8 +130,8 @@ import NebulaCore
                     // A QR transfer is an explicit one-time action. Finish it automatically so the user never has to open Files or confirm a second dialog.
                     applyImport()
                 }
-            } else { note="Код принят. Теперь выберите экспортированный архив в «Файлах»." }
-        } catch { self.error=error.localizedDescription }
+            } else { note="Код принят. Для автоматической передачи отсканируйте QR с кнопкой Wi‑Fi на ПК." }
+        } catch { self.error=error.localizedDescription; note="Передача не началась." }
     }
     func importFiles(_ urls:[URL]) {
         run { [self] in
