@@ -131,7 +131,7 @@ public sealed class MobileTransferWindow : Window
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (!_closed && ReferenceEquals(_server,server))
-                _status.Text=server.WasDownloaded ? "Архив передан. Сервер закрыт. Подтвердите импорт на iPhone." : "Время передачи истекло или передача остановлена. Для нового QR нажмите «Передать по Wi-Fi».";
+                _status.Text=server.WasDownloaded ? "Архив передан. NebulaAuth Device импортирует аккаунты автоматически." : "Время передачи истекло или передача остановлена. Нажмите «Подготовить архив», чтобы создать новый QR.";
         });
     }
     private void StopSharing() { _server?.Dispose(); _server=null; }
