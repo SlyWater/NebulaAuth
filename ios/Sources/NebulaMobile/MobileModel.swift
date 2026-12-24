@@ -15,7 +15,6 @@ import NebulaCore
     @Published var confirmations=[UUID:[Confirmation]]()
     @Published var needsEmailCode=false
     var pendingEmail:CheckedContinuation<String,Error>?
-    var ticket:TransferTicket?
     private var queuedURL:URL?
     private var pendingUnlockAttempted=false
     private var operation:Task<Void,Never>?
@@ -40,7 +39,7 @@ import NebulaCore
     func lock() {
         authentication?.invalidate(); authentication=nil
         operation?.cancel(); pendingEmail?.resume(throwing:CancellationError()); pendingEmail=nil; needsEmailCode=false
-        accounts=[]; confirmations=[:]; staged=[]; ticket=nil; unlocked=false; note=nil
+        accounts=[]; confirmations=[:]; staged=[]; unlocked=false; note=nil
     }
     func run(_ body:@escaping @MainActor () async throws -> Void) {
         guard !busy && unlocked else { return }
@@ -116,21 +115,26 @@ import NebulaCore
         Task { await unlock() }
     }
     func cancelTransfer() {
-        operation?.cancel(); busy=false; note="Передача отменена. Убедитесь, что ПК и iPhone в одной Wi‑Fi сети."
+        operation?.cancel(); busy=false; note="Передача отменена. Уже скачанные части сгорели на хосте; создайте новый QR на ПК."
     }
     func scan(_ code:String) {
         do {
-            let parsed=try TransferTicket(code:code); ticket=parsed
-            if parsed.downloadURL != nil {
-                note="Подключение к ПК…"
-                run { [self] in
-                    let data=try await TransferDownload.fetch(parsed)
+            let parsed=try TransferTicket(code:code)
+            if parsed.isExpired() { throw TransferError.expired }
+            note="Подключение к хосту передачи…"
+            run { [self] in
+                var parts=[Data](repeating:Data(),count:parsed.parts.count)
+                for (index,part) in parsed.parts.enumerated() {
                     try Task.checkCancellation()
-                    staged=try TransferImport.accounts(archive:data,ticket:parsed)
-                    // A QR transfer is an explicit one-time action. Finish it automatically so the user never has to open Files or confirm a second dialog.
-                    applyImport()
+                    note="Загрузка части \(index+1) из \(parsed.parts.count)…"
+                    parts[index]=try await TransferDownload.fetchPartWithRetry(part.url)
                 }
-            } else { note="Код принят. Для автоматической передачи отсканируйте QR с кнопкой Wi‑Fi на ПК." }
+                try Task.checkCancellation()
+                note="Сборка и проверка аккаунтов…"
+                staged=try TransferImport.accounts(parts:parts,ticket:parsed)
+                // Parts burn on the host after reading; a QR transfer is an explicit one-time action, so finish it automatically.
+                applyImport()
+            }
         } catch { self.error=error.localizedDescription; note="Передача не началась." }
     }
     func importFiles(_ urls:[URL]) {
@@ -152,10 +156,7 @@ import NebulaCore
                     try FileManager.default.removeItem(at:url)
                 }
                 if data.starts(with:[0x50,0x4b]) {
-                    if TransferImport.isTransfer(data) {
-                        guard let ticket else { throw MissingTransferCode() }
-                        imported += try TransferImport.accounts(archive:data,ticket:ticket)
-                    } else { imported += try TransferImport.plainArchive(data) }
+                    imported += try TransferImport.plainArchive(data)
                 } else { imported.append(try Account(mafile:data,filename:url.deletingPathExtension().lastPathComponent)) }
             }
             guard imported.count <= 1000 else { throw VaultError.invalidMafile }
@@ -172,9 +173,8 @@ import NebulaCore
                     all[index]=incoming
                 } else { all.append(incoming) }
             }
-            let count=staged.count; try commit(all); staged=[]; ticket=nil; note="Импортировано аккаунтов: \(count). Данные защищены ключом этого iPhone."
+            let count=staged.count; try commit(all); staged=[]; note="Импортировано аккаунтов: \(count). Данные защищены ключом этого iPhone."
         } catch { self.error=error.localizedDescription }
     }
 }
-struct MissingTransferCode:LocalizedError { var errorDescription:String? { "Отсканируйте QR-код передачи с ПК. Выбор архива нужен только для ручного импорта." } }
 #endif

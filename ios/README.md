@@ -8,13 +8,13 @@ Native SwiftUI project for iOS 17+, packaged with xtool on Linux. See `../DEVICE
 ./build-ios.sh --sign
 ```
 
-Core code is covered by Linux Swift tests. The iOS app has not yet been compiled against an iOS SDK or tested on an iPhone. No prebuilt IPA is included.
+Core code is covered by Swift tests. The unsigned IPA is built by the GitHub Actions workflow below; local Linux hosts without a Swift/Xcode SDK rely on that CI for the mobile build.
 
 Upstream attribution and AGPL-3.0 license: https://github.com/achiez/NebulaAuth
 
 ## GitHub Actions without an Apple account
 
-The root `.github/workflows/build-ios.yml` builds on GitHub's `xcode-27` macOS runner. Xcode is already installed there: no Xcode.xip download or Apple login is needed. The workflow produces the `NebulaAuth-Device-iPhone-unsigned` artifact with `NebulaDevice.ipa` and its SHA-256 checksum. It does not use or upload signing certificates.
+The root `.github/workflows/build-ios.yml` builds on GitHub's macOS runner. Xcode is already installed there: no Xcode.xip download or Apple login is needed. The workflow produces the `NebulaAuth-Device-iPhone-unsigned` artifact with `NebulaDevice.ipa` and its SHA-256 checksum. It does not use or upload signing certificates.
 
 Sign the resulting IPA with your own existing certificate and matching provisioning profile. A public `.cer` file alone cannot sign an app; signing needs a private key, normally exported as `.p12`, plus the profile and, if set, the P12 password.
 

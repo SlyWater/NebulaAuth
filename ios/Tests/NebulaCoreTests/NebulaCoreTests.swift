@@ -20,6 +20,9 @@ final class NebulaCoreTests:XCTestCase {
         let encoded=try XCTUnwrap(Bundle.module.url(forResource:name,withExtension:ext+".b64",subdirectory:"Fixtures"))
         return try XCTUnwrap(Data(base64Encoded:String(contentsOf:encoded,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)))
     }
+    func fixtureText(_ name:String) throws -> String {
+        String(decoding:try fixture(name,"txt"),as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+    }
     func testSteamGuardKnownVectors() throws {
         XCTAssertEqual(try SteamGuard.code(secret:shared,time:0),"YFG53")
         XCTAssertEqual(try SteamGuard.code(secret:shared,time:30),"YH76M")
@@ -36,6 +39,12 @@ final class NebulaCoreTests:XCTestCase {
         XCTAssertThrowsError(try Account(mafile:Data("{}".utf8)))
         let modern=sample.replacingOccurrences(of:"account_name",with:"AccountName").replacingOccurrences(of:"shared_secret",with:"SharedSecret").replacingOccurrences(of:"identity_secret",with:"IdentitySecret").replacingOccurrences(of:"device_id",with:"DeviceId")
         XCTAssertEqual(try Account(mafile:Data(modern.utf8)).sharedSecret,shared)
+        let codesOnly="{\"account_name\":\"codes-only\",\"shared_secret\":\"\(shared)\",\"steamid\":\"76561198000000000\"}"
+        let stripped=try Account(mafile:Data(codesOnly.utf8))
+        XCTAssertEqual(stripped.identitySecret,"")
+        XCTAssertEqual(try SteamGuard.code(secret:stripped.sharedSecret,time:1_700_000_000),"7MQGM")
+        let brokenIdentity="{\"account_name\":\"bad\",\"shared_secret\":\"\(shared)\",\"identity_secret\":\"invalid\"}"
+        XCTAssertThrowsError(try Account(mafile:Data(brokenIdentity.utf8)))
     }
     func testVaultRoundTripAndMissingOrWrongKey() throws {
         let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -54,28 +63,62 @@ final class NebulaCoreTests:XCTestCase {
         var changed=ciphertext;changed[changed.count-1] ^= 1;try changed.write(to:file)
         XCTAssertThrowsError(try vault.load())
     }
-    func testDesktopArchiveInteroperability() throws {
-        let data=try fixture("desktop-transfer","zip")
-        let code=String(decoding:try fixture("desktop-transfer-code","txt"),as:UTF8.self)
-        let ticket=try TransferTicket(code:code)
-        let accounts=try TransferImport.accounts(archive:data,ticket:ticket)
-        XCTAssertEqual(accounts.count,1);XCTAssertEqual(accounts[0].name,"fixture-account")
+    func testDesktopDropInteroperability() throws {
+        let ticket=try TransferTicket(code:try fixtureText("desktop-drop-ticket"))
+        XCTAssertEqual(ticket.parts.count,3)
+        XCTAssertEqual(ticket.profile,"full")
+        XCTAssertTrue(ticket.includesPasswords)
+        let parts=(0..<ticket.parts.count).map { index in try fixture("desktop-drop-part-\(index)","txt") }
+        let accounts=try TransferImport.accounts(parts:parts,ticket:ticket)
+        XCTAssertEqual(accounts.count,1)
+        XCTAssertEqual(accounts[0].name,"fixture-account")
         XCTAssertEqual(accounts[0].password,"fixture-password")
         XCTAssertEqual(try SteamGuard.code(secret:accounts[0].sharedSecret,time:1_700_000_000),"7MQGM")
-        let rawKey=ticket.key.base64EncodedString()
-        XCTAssertEqual(try TransferImport.accounts(archive:data,ticket:TransferTicket(code:rawKey)).count,1)
-        let wrong=try TransferTicket(code:Data(repeating:0,count:32).base64EncodedString())
-        XCTAssertThrowsError(try TransferImport.accounts(archive:data,ticket:wrong))
-        var changed=data;changed[changed.count/2] ^= 1
-        XCTAssertThrowsError(try TransferImport.accounts(archive:changed,ticket:ticket))
+        XCTAssertFalse(accounts[0].identitySecret.isEmpty)
+        // Fewer than all parts must never reveal anything.
+        XCTAssertThrowsError(try TransferImport.accounts(parts:[parts[0],parts[1]],ticket:ticket))
+        XCTAssertThrowsError(try TransferImport.accounts(parts:[parts[0]],ticket:ticket))
+        // A tampered part fails authentication.
+        var broken=parts
+        var bytes=[UInt8](broken[1]);bytes[bytes.count/2] ^= 1;broken[1]=Data(bytes)
+        XCTAssertThrowsError(try TransferImport.accounts(parts:broken,ticket:ticket))
+        // A part from another drop cannot be combined with this ticket.
+        let other=try TransferTicket(code:try fixtureText("desktop-drop-codes-ticket"))
+        let otherParts=(0..<other.parts.count).map { index in try fixture("desktop-drop-codes-part-\(index)","txt") }
+        XCTAssertThrowsError(try TransferImport.accounts(parts:[otherParts[0],parts[1],parts[2]],ticket:ticket))
+        // Expired ticket is rejected.
+        let expired=try TransferTicket(code:try fixtureText("expired-drop-ticket"))
+        XCTAssertTrue(expired.isExpired(now:Date()))
     }
-    func testTransferOnlyAcceptsPrivateLAN() throws {
-        let key=Data(repeating:1,count:32).base64EncodedString().addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed)!
+    func testCodesOnlyDropHasNoIdentityOrPasswords() throws {
+        let ticket=try TransferTicket(code:try fixtureText("desktop-drop-codes-ticket"))
+        XCTAssertEqual(ticket.profile,"codes")
+        XCTAssertFalse(ticket.includesPasswords)
+        XCTAssertTrue(ticket.parts.allSatisfy { $0.url.scheme == "https" })
+        let parts=(0..<ticket.parts.count).map { index in try fixture("desktop-drop-codes-part-\(index)","txt") }
+        let accounts=try TransferImport.accounts(parts:parts,ticket:ticket)
+        XCTAssertEqual(accounts.count,1)
+        XCTAssertEqual(accounts[0].name,"fixture-account")
+        XCTAssertTrue(accounts[0].identitySecret.isEmpty)
+        XCTAssertNil(accounts[0].password)
+        XCTAssertEqual(try SteamGuard.code(secret:accounts[0].sharedSecret,time:1_700_000_000),"7MQGM")
+        XCTAssertFalse(String(decoding:Data(accounts[0].originalMafile),as:UTF8.self).contains("identity_secret"))
+        XCTAssertFalse(String(decoding:Data(accounts[0].originalMafile),as:UTF8.self).contains("revocation_code"))
+    }
+    func testTicketValidationAndURLPolicy() throws {
+        XCTAssertThrowsError(try TransferTicket(code:"nebula-device://transfer?key=abc"))
+        XCTAssertThrowsError(try TransferTicket(code:"nebula-device://drop?d=!!!"))
+        XCTAssertThrowsError(try TransferTicket(code:"nebula-device://drop?d=QUJD"))
+        XCTAssertTrue(TransferTicket.isAllowedPartURL(URL(string:"https://voidpaste.com/raw/sNutA8ziKtEdeLESNLKgsP")!))
+        XCTAssertTrue(TransferTicket.isAllowedPartURL(URL(string:"http://192.168.1.5:45454/abcdefghij")!))
         XCTAssertTrue(TransferTicket.isLocalURL(URL(string:"http://192.168.1.3:12345/token")!))
         XCTAssertFalse(TransferTicket.isLocalURL(URL(string:"http://8.8.8.8:12345/token")!))
         XCTAssertFalse(TransferTicket.isLocalURL(URL(string:"http://127.0.0.1:12345/token")!))
-        XCTAssertFalse(TransferTicket.isLocalURL(URL(string:"https://192.168.1.3:12345/token")!))
-        XCTAssertThrowsError(try TransferTicket(code:"nebula-device://transfer?key=\(key)&url=http%3A%2F%2Fexample.com%3A80%2Ftoken"))
+        XCTAssertFalse(TransferTicket.isAllowedPartURL(URL(string:"http://example.com/token")!))
+        XCTAssertFalse(TransferTicket.isAllowedPartURL(URL(string:"http://8.8.8.8:12345/token")!))
+        XCTAssertFalse(TransferTicket.isAllowedPartURL(URL(string:"https://user:pass@voidpaste.com/raw/x")!))
+        XCTAssertFalse(TransferTicket.isAllowedPartURL(URL(string:"https://voidpaste.com/raw/x?y=1")!))
+        XCTAssertFalse(TransferTicket.isAllowedPartURL(URL(string:"https://voidpaste.com/raw/x#frag")!))
     }
     func testRSAKeyEncodingRejectsInvalidInput() throws {
         let data=try RSAPublicKeyDER.encode(modulus:String(repeating:"aa",count:256),exponent:"010001")

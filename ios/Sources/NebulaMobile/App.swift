@@ -36,7 +36,7 @@ struct RootView:View {
                                 VStack(spacing:16) {
                                     Image(systemName:"qrcode.viewfinder").font(.system(size:52,weight:.medium)).foregroundStyle(.indigo)
                                     Text("Аккаунтов пока нет").font(.title3.bold())
-                                    Text("Откройте NebulaAuth Device на ПК, выберите аккаунты и отсканируйте QR. Архив загрузится автоматически.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                                    Text("Откройте NebulaAuth Device на ПК, нажмите «Передать на iPhone» и отсканируйте QR. Шифрованные части скачаются через интернет и сгорят после чтения.").multilineTextAlignment(.center).foregroundStyle(.secondary)
                                     Button { showImport=true } label:{ Label("Получить аккаунты с ПК",systemImage:"arrow.down.circle.fill") }.buttonStyle(.borderedProminent)
                                 }.frame(maxWidth:.infinity).padding(.vertical,28)
                             }.listRowBackground(Color.clear)
@@ -88,10 +88,10 @@ struct ImportView:View {
         NavigationStack {
             Form {
                 Section("Автоматический перенос") {
-                    Text("На ПК нажмите «Передать на iPhone», затем наведите камеру на QR-код. NebulaAuth Device сам подключится к ПК, загрузит зашифрованный архив и добавит аккаунты.")
+                    Text("На ПК нажмите «Передать на iPhone», выберите поля и создайте QR-код. Он действует 5 минут. Части загружаются по отдельности с открытого хоста или по Wi‑Fi, проверяются и сгорают после чтения; аккаунты добавятся автоматически.")
                     Button { scanner=true } label:{Label("Сканировать QR с ПК",systemImage:"qrcode.viewfinder")}.disabled(model.busy)
                     if model.busy {
-                        ProgressView("Получение аккаунтов…")
+                        ProgressView(model.note ?? "Получение частей…")
                         Button("Отменить передачу",role:.cancel) { model.cancelTransfer() }
                     }
                 }
@@ -167,18 +167,24 @@ struct AccountView:View {
                         Button("Войти / обновить сессию") { let entered=password; password=""; model.login(id,password:entered,save:savePassword) }.disabled(password.isEmpty || model.busy)
                         if account.password != nil { Button("Забыть сохранённый пароль",role:.destructive) { model.savePassword("",id:id) } }
                     }
-                    Section("Подтверждения Steam") {
-                        Button("Обновить список") { model.loadConfirmations(id) }.disabled(model.busy)
-                        if model.busy { ProgressView() }
-                        if let note=model.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                        ForEach(model.confirmations[id] ?? []) { confirmation in
-                            Button { pending=confirmation } label:{
-                                VStack(alignment:.leading,spacing:6) {
-                                    Text(confirmation.headline).font(.headline).foregroundStyle(.primary)
-                                    ForEach(Array(confirmation.summary.enumerated()),id:\.offset) { _,line in Text(line).foregroundStyle(.secondary) }
-                                    ForEach(Array(confirmation.warnings.enumerated()),id:\.offset) { _,line in Text(line).foregroundStyle(.orange) }
-                                }.padding(.vertical,4)
-                            }.disabled(model.busy)
+                    if account.identitySecret.isEmpty {
+                        Section("Подтверждения Steam") {
+                            Text("Этот аккаунт передан только для кодов: identity_secret отсутствует, подтверждения в Steam недоступны.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Section("Подтверждения Steam") {
+                            Button("Обновить список") { model.loadConfirmations(id) }.disabled(model.busy)
+                            if model.busy { ProgressView() }
+                            if let note=model.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                            ForEach(model.confirmations[id] ?? []) { confirmation in
+                                Button { pending=confirmation } label:{
+                                    VStack(alignment:.leading,spacing:6) {
+                                        Text(confirmation.headline).font(.headline).foregroundStyle(.primary)
+                                        ForEach(Array(confirmation.summary.enumerated()),id:\.offset) { _,line in Text(line).foregroundStyle(.secondary) }
+                                        ForEach(Array(confirmation.warnings.enumerated()),id:\.offset) { _,line in Text(line).foregroundStyle(.orange) }
+                                    }.padding(.vertical,4)
+                                }.disabled(model.busy)
+                            }
                         }
                     }
                 }.navigationTitle(account.name)

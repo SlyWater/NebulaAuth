@@ -4,7 +4,7 @@ public enum VaultError: LocalizedError {
     case invalidMafile, missingDeviceKey, damagedVault, unsupportedVersion
     public var errorDescription: String? {
         switch self {
-        case .invalidMafile: return "Нужен открытый maFile с корректными shared_secret и identity_secret. Зашифрованные файлы сначала экспортируйте из NebulaAuth."
+        case .invalidMafile: return "Нужен открытый maFile с корректным shared_secret. Зашифрованные файлы сначала экспортируйте из NebulaAuth."
         case .missingDeviceKey: return "Системный ключ отсутствует. Файлы другого устройства открыть нельзя. Данные не изменены."
         case .damagedVault: return "Хранилище повреждено или создано с другим ключом. Данные не изменены."
         case .unsupportedVersion: return "Неподдерживаемая версия хранилища. Обновите приложение."
@@ -46,9 +46,15 @@ public struct Account: Codable, Identifiable, Equatable, Sendable {
             return nil
         }
         guard let shared = string(item(root, "shared_secret")),
-              let identity = string(item(root, "identity_secret")),
-              let sharedBytes = Data(base64Encoded: shared), sharedBytes.count == 20,
-              let identityBytes = Data(base64Encoded: identity), identityBytes.count == 20 else { throw VaultError.invalidMafile }
+              let sharedBytes = Data(base64Encoded: shared), sharedBytes.count == 20 else { throw VaultError.invalidMafile }
+        // Codes-only transfers omit identity_secret (confirmations become unavailable); the code generator needs only shared_secret.
+        let identity: String
+        if let value = string(item(root, "identity_secret")) {
+            guard let identityBytes = Data(base64Encoded: value), identityBytes.count == 20 else { throw VaultError.invalidMafile }
+            identity = value
+        } else {
+            identity = ""
+        }
         let session = item(root, "Session", "SessionData", "session_data") as? [String: Any] ?? [:]
         let refresh = token(item(session, "RefreshToken", "refresh_token", "OAuthToken"))
         let access = token(item(session, "MobileToken", "AccessToken", "access_token", "steamLoginSecure"))
