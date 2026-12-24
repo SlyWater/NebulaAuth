@@ -8,6 +8,10 @@
 	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
 	<string>2</string>
+	<key>CFBundleIconFiles</key>
+	<array>
+		<string>AppIcon-1024.png</string>
+	</array>
 	<key>CFBundleIconName</key>
 	<string>AppIcon</string>
 	<key>LSRequiresIPhoneOS</key>

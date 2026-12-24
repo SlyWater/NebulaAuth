@@ -28,7 +28,7 @@ let package = Package(
     dependencies: nebulaDependencies,
     targets: [
         .target(name: "NebulaCore", dependencies: nebulaCoreDependencies),
-        .target(name: "NebulaMobile", dependencies: ["NebulaCore"]),
+        .target(name: "NebulaMobile", dependencies: ["NebulaCore"], resources: [.copy("AppIcon-1024.png")]),
         .testTarget(name: "NebulaCoreTests", dependencies: ["NebulaCore"], resources: [.copy("Fixtures")])
     ],
     swiftLanguageModes: [.v5]
