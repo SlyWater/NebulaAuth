@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -33,6 +34,8 @@ public sealed class MobileTransferWindow : Window
     private readonly Button _create = new() { Content="Подготовить архив" };
     private readonly Button _save = new() { Content="Сохранить архив…", IsEnabled=false };
     private readonly Button _share = new() { Content="Передать по Wi-Fi", IsEnabled=false };
+    private readonly StackPanel _accountsPanel = new() { Spacing=4 };
+    private readonly List<CheckBox> _accountChecks = new();
     private TransferPackage? _package;
     private LocalTransferServer? _server;
     private WriteableBitmap? _bitmap;
@@ -51,18 +54,38 @@ public sealed class MobileTransferWindow : Window
         var panel=new StackPanel { Margin=new Thickness(20), Spacing=10 };
         panel.Children.Add(new TextBlock { Text="Перенос аккаунтов на iPhone", FontSize=21, FontWeight=FontWeight.SemiBold });
         panel.Children.Add(new TextBlock { Text="Сканируйте этот QR обычной камерой iPhone. NebulaAuth Device сам откроется, скачает зашифрованный архив по Wi‑Fi и добавит аккаунты.", TextWrapping=TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text="Аккаунты для передачи", FontWeight=FontWeight.SemiBold });
+        panel.Children.Add(_accountsPanel);
         panel.Children.Add(_passwords);
         panel.Children.Add(_create);
         panel.Children.Add(new Border { Background=Brushes.White, Padding=new Thickness(8), HorizontalAlignment=HorizontalAlignment.Center, Child=_qr });
         panel.Children.Add(_status); panel.Children.Add(stop);
         Content=new ScrollViewer { Content=panel, HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         _create.Click += async (_,_) => await PrepareAsync();
-        Opened += async (_,_) => await PrepareAsync();
+        Opened += async (_,_) => await LoadAccountsAsync();
         _save.Click += async (_,_) => await SaveAsync();
         _share.Click += (_,_) => StartShare();
         copy.Click += async (_,_) => { if (_package != null && Clipboard != null) await Clipboard.SetTextAsync(_package.KeyText); };
         stop.Click += (_,_) => { StopSharing(); _status.Text="Передача по сети остановлена. Архив и отдельный код ещё можно сохранить."; if (_package != null) ShowQr(_package.Ticket()); };
         Closed += (_,_) => { _closed=true; StopSharing(); _package?.Dispose(); _bitmap?.Dispose(); _code.Text=""; _qr.Source=null; };
+    }
+    private async Task LoadAccountsAsync()
+    {
+        _create.IsEnabled=false;
+        try
+        {
+            var storage=MafileStorageService.Current;
+            var files=await Task.Run(() => storage.EnumerateLoadableMafiles(storage.Layout.MafilesDirectory).ToArray());
+            _accountChecks.Clear(); _accountsPanel.Children.Clear();
+            foreach (var file in files)
+            {
+                var check=new CheckBox { Content=file.LogicalName, IsChecked=true, Tag=file };
+                _accountChecks.Add(check); _accountsPanel.Children.Add(check);
+            }
+            _status.Text=files.Length == 0 ? "Нет доступных maFiles." : $"Выбрано аккаунтов: {files.Length}.";
+        }
+        catch (Exception ex) { _status.Text="Список аккаунтов не загружен: "+ex.Message; }
+        finally { if (!_closed) _create.IsEnabled=true; }
     }
     private async Task PrepareAsync()
     {
@@ -70,9 +93,11 @@ public sealed class MobileTransferWindow : Window
         StopSharing();
         try
         {
+            var selected=_accountChecks.Where(c=>c.IsChecked == true).Select(c=>(AccountFile)c.Tag!).ToArray();
+            if (selected.Length == 0) { _status.Text="Отметьте хотя бы один аккаунт."; return; }
             var includePasswords=_passwords.IsChecked == true;
             var storage=MafileStorageService.Current;
-            var package=await Task.Run(() => TransferArchive.Create(storage.EnumerateLoadableMafiles(storage.Layout.MafilesDirectory).Select(file =>
+            var package=await Task.Run(() => TransferArchive.Create(selected.Select(file =>
             {
                 var json=Encoding.UTF8.GetString(storage.ReadFile(file.Path));
                 string? password=null;
