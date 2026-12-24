@@ -116,12 +116,12 @@ public enum TransferDownload {
     public static func fetch(_ ticket:TransferTicket) async throws -> Data {
         guard let url=ticket.downloadURL,TransferTicket.isLocalURL(url) else { throw VaultError.invalidMafile }
         var request=URLRequest(url:url)
-        request.httpMethod="GET"
-        request.timeoutInterval=20
-        request.cachePolicy=.reloadIgnoringLocalCacheData
+        request.httpMethod = "GET"
+        request.timeoutInterval = 20
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let configuration=URLSessionConfiguration.ephemeral
-        configuration.urlCache=nil; configuration.httpCookieStorage=nil; configuration.urlCredentialStorage=nil
-        configuration.timeoutIntervalForRequest=20; configuration.timeoutIntervalForResource=25
+        configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 20; configuration.timeoutIntervalForResource = 25
         let session=URLSession(configuration:configuration)
         defer { session.invalidateAndCancel() }
         let (data,response)=try await session.data(for:request)
