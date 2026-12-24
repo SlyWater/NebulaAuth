@@ -78,24 +78,23 @@ struct ImportView:View {
     var body:some View {
         NavigationStack {
             Form {
-                Section("По QR-коду с компьютера") {
-                    Text("В NebulaAuth Device на ПК выберите «Передать на iPhone», подготовьте архив и нажмите «Передать по Wi-Fi». Оба устройства должны быть в одной сети.")
-                    Button { scanner=true } label:{Label("Сканировать QR",systemImage:"qrcode.viewfinder")}.disabled(model.busy)
+                Section("Автоматический перенос") {
+                    Text("На ПК нажмите «Передать на iPhone», затем наведите камеру на QR-код. NebulaAuth Device сам подключится к ПК, загрузит зашифрованный архив и добавит аккаунты.")
+                    Button { scanner=true } label:{Label("Сканировать QR с ПК",systemImage:"qrcode.viewfinder")}.disabled(model.busy)
+                    if model.busy { ProgressView("Получение аккаунтов…") }
                 }
-                Section("Архив или maFiles") {
-                    Text("Для зашифрованного архива сначала примите QR или код с ПК. Обычный ZIP-экспорт и maFiles можно импортировать напрямую. Исходные файлы после импорта остаются на прежнем месте.")
-                    SecureField("Код или ссылка с ПК",text:$code).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Принять код") { model.scan(code); code=""; if model.ticket?.downloadURL != nil { dismiss() } }.disabled(code.isEmpty || model.busy)
-                    if model.ticket != nil { Label("Код принят",systemImage:"checkmark.shield").foregroundStyle(.green) }
+                Section("Ручной импорт") {
+                    Text("Эти варианты нужны только если QR недоступен.").font(.footnote).foregroundStyle(.secondary)
+                    SecureField("Код передачи",text:$code).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Принять код") { model.scan(code); code="" }.disabled(code.isEmpty || model.busy)
                     Button("Выбрать файлы или архив") { picker=true }.disabled(model.busy)
                 }
                 if let note=model.note { Section { Text(note).font(.footnote) } }
-                if model.busy { ProgressView("Получение аккаунтов…") }
             }.navigationTitle("Импорт с ПК")
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Закрыть") { dismiss() } } }
             .sheet(isPresented:$scanner) {
                 NavigationStack {
-                    QRScanner { value in scanner=false; model.scan(value); if model.ticket?.downloadURL != nil { dismiss() } }
+                    QRScanner { value in scanner=false; model.scan(value); dismiss() }
                         .navigationTitle("QR с компьютера")
                         .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Отмена") { scanner=false } } }
                 }

@@ -41,25 +41,23 @@ public sealed class MobileTransferWindow : Window
     public MobileTransferWindow()
     {
         Title="NebulaAuth Device — передача на iPhone";
-        Width=560; Height=810; MinWidth=440; MinHeight=600;
+        Width=420; Height=610; MinWidth=380; MinHeight=520;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         _addresses.ItemsSource=LocalTransferServer.LocalAddresses();
         _addresses.SelectedIndex=0;
         var stop=new Button { Content="Остановить передачу" };
         var copy=new Button { Content="Скопировать код" };
-        var panel=new StackPanel { Margin=new Thickness(24), Spacing=12 };
-        panel.Children.Add(new TextBlock { Text="Перенос аккаунтов на iPhone", FontSize=22, FontWeight=FontWeight.SemiBold });
-        panel.Children.Add(new TextBlock { Text="Передаются все активные maFiles. Архив зашифрован; код храните отдельно. На iPhone откройте «Импорт с ПК»: отсканируйте QR для Wi-Fi или откройте архив через «Файлы» и введите код. Это разовый перенос, без постоянной синхронизации.", TextWrapping=TextWrapping.Wrap });
+        _qr.Width=280; _qr.Height=280;
+        var panel=new StackPanel { Margin=new Thickness(20), Spacing=10 };
+        panel.Children.Add(new TextBlock { Text="Перенос аккаунтов на iPhone", FontSize=21, FontWeight=FontWeight.SemiBold });
+        panel.Children.Add(new TextBlock { Text="Сканируйте этот QR обычной камерой iPhone. NebulaAuth Device сам откроется, скачает зашифрованный архив по Wi‑Fi и добавит аккаунты.", TextWrapping=TextWrapping.Wrap });
         panel.Children.Add(_passwords);
         panel.Children.Add(_create);
-        panel.Children.Add(new StackPanel { Orientation=Orientation.Horizontal, Spacing=8, Children={ _save, copy } });
-        panel.Children.Add(new TextBlock { Text="Код расшифровки архива:" });
-        panel.Children.Add(_code);
-        panel.Children.Add(new StackPanel { Orientation=Orientation.Horizontal, Spacing=8, Children={ _addresses, _share } });
-        panel.Children.Add(new Border { Background=Brushes.White, Padding=new Thickness(12), HorizontalAlignment=HorizontalAlignment.Center, Child=_qr });
+        panel.Children.Add(new Border { Background=Brushes.White, Padding=new Thickness(8), HorizontalAlignment=HorizontalAlignment.Center, Child=_qr });
         panel.Children.Add(_status); panel.Children.Add(stop);
         Content=new ScrollViewer { Content=panel, HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         _create.Click += async (_,_) => await PrepareAsync();
+        Opened += async (_,_) => await PrepareAsync();
         _save.Click += async (_,_) => await SaveAsync();
         _share.Click += (_,_) => StartShare();
         copy.Click += async (_,_) => { if (_package != null && Clipboard != null) await Clipboard.SetTextAsync(_package.KeyText); };
@@ -89,9 +87,8 @@ public sealed class MobileTransferWindow : Window
             if (_closed) { package.Dispose(); return; }
             _package?.Dispose(); _package=package;
             _code.Text=package.KeyText;
-            ShowQr(package.Ticket());
             _save.IsEnabled=true; _share.IsEnabled=true;
-            _status.Text="Архив готов. Этот QR содержит код для открытия файла. Нажмите «Передать по Wi-Fi», чтобы QR также загрузил архив с ПК. Код даёт доступ ко всем передаваемым аккаунтам.";
+            StartShare();
         }
         catch (Exception ex) { _status.Text="Подготовка не выполнена: "+ex.Message; }
         finally { if (!_closed) _create.IsEnabled=true; }
@@ -122,7 +119,7 @@ public sealed class MobileTransferWindow : Window
             if (_addresses.SelectedItem is not IPAddress address) throw new InvalidOperationException("Не найден локальный адрес. Подключите ПК к той же Wi-Fi/локальной сети, что и iPhone.");
             var server=new LocalTransferServer(address,_package.Archive); _server=server;
             ShowQr(_package.Ticket(server.DownloadUrl));
-            _status.Text="Откройте сканер в NebulaAuth Device на iPhone. ПК и iPhone должны быть в одной сети. QR действует 5 минут и на одну загрузку. Не показывайте QR посторонним.";
+            _status.Text="Готово. Отсканируйте QR камерой iPhone. Оба устройства должны быть в одной Wi‑Fi сети. QR действует 5 минут и только для одной загрузки.";
             _=ObserveAsync(server);
         }
         catch (Exception ex) { _status.Text="Передача не запущена: "+ex.Message; }

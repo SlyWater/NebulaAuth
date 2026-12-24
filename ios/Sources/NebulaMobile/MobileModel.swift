@@ -119,7 +119,13 @@ import NebulaCore
         do {
             let parsed=try TransferTicket(code:code); ticket=parsed
             if parsed.downloadURL != nil {
-                run { [self] in let data=try await TransferDownload.fetch(parsed); try Task.checkCancellation(); staged=try TransferImport.accounts(archive:data,ticket:parsed); note="Проверьте аккаунты и подтвердите импорт." }
+                run { [self] in
+                    let data=try await TransferDownload.fetch(parsed)
+                    try Task.checkCancellation()
+                    staged=try TransferImport.accounts(archive:data,ticket:parsed)
+                    // A QR transfer is an explicit one-time action. Finish it automatically so the user never has to open Files or confirm a second dialog.
+                    applyImport()
+                }
             } else { note="Код принят. Теперь выберите экспортированный архив в «Файлах»." }
         } catch { self.error=error.localizedDescription }
     }
@@ -166,5 +172,5 @@ import NebulaCore
         } catch { self.error=error.localizedDescription }
     }
 }
-struct MissingTransferCode:LocalizedError { var errorDescription:String? { "Сначала отсканируйте QR-код архива или введите код с ПК, затем выберите архив повторно." } }
+struct MissingTransferCode:LocalizedError { var errorDescription:String? { "Отсканируйте QR-код передачи с ПК. Выбор архива нужен только для ручного импорта." } }
 #endif
